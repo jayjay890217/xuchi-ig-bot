@@ -9,6 +9,7 @@
 
 關鍵字設定：Google 試算表（發佈成 CSV，網址放 RULES_CSV_URL），沒有設定就用 rules.json。
 """
+import concurrent.futures
 import csv
 import hashlib
 import hmac
@@ -135,6 +136,7 @@ def graph_get(path, **params):
     return r.json()
 
 
+_pool = concurrent.futures.ThreadPoolExecutor(max_workers=4)
 _recent = []  # 最近動作（/status 會顯示，不含權杖）
 
 
@@ -147,9 +149,13 @@ def note(msg):
 def graph_post(path, payload):
     note(f"呼叫 Meta：{path}")
     try:
-        r = requests.post(f"{GRAPH}/{path}", json=payload,
-                          headers={"Authorization": f"Bearer {token()}"}, timeout=15)
+        fut = _pool.submit(requests.post, f"{GRAPH}/{path}", json=payload,
+                           headers={"Authorization": f"Bearer {token()}"}, timeout=(5, 15))
+        r = fut.result(timeout=20)  # 整體最多等 20 秒
         data = r.json()
+    except concurrent.futures.TimeoutError:
+        note(f"Meta 沒有回應（超過 20 秒）{path}")
+        return {"error": {"message": "timeout"}}
     except Exception as e:  # noqa: BLE001
         note(f"呼叫失敗 {path}：{type(e).__name__} {e}")
         return {"error": {"message": str(e)}}
