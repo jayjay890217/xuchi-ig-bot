@@ -63,6 +63,9 @@ def fb_setup():
     """用 Facebook 權杖找出連著旭馳 IG 的粉絲專頁，取得粉專權杖。"""
     if _fb.get("page_token"):
         return _fb
+    # 連不上時 10 分鐘內不再重試，避免一直打 Meta 被封鎖
+    if _fb.get("error") and time.time() - _fb.get("error_at", 0) < 600:
+        return _fb
     raw = _token["value"]
     q = {"access_token": raw, "fields": "id,name,access_token,instagram_business_account{id,username}"}
     data = requests.get(f"{GRAPH}/me/accounts", params=q, timeout=15).json()
@@ -80,6 +83,7 @@ def fb_setup():
                    ig_id=iba["id"], ig_username=iba.get("username"))
     else:
         _fb["error"] = {"accounts": data, "me": me}
+        _fb["error_at"] = time.time()
         log.error("找不到連著 IG 的粉專：%s", _fb["error"])
     return _fb
 
@@ -346,6 +350,8 @@ def poll_once():
     if not FB_MODE:
         return
     info = fb_setup()
+    if not info.get("page_token"):
+        return
     page_id, biz_id = info.get("page_id"), info.get("ig_id")
     if not page_id:
         return
@@ -382,6 +388,8 @@ def poll_comments():
     if not FB_MODE:
         return
     info = fb_setup()
+    if not info.get("page_token"):
+        return
     biz_id = info.get("ig_id")
     if not biz_id:
         return
